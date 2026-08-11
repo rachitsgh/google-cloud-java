@@ -103,4 +103,75 @@ public class PipelineProtoTest {
     Value addFields = optionsMap.get("add_fields");
     assertThat(addFields.getMapValue().getFieldsMap().get("bar").getBooleanValue()).isTrue();
   }
+
+  @Test
+  public void testInsertStageProtoEncoding() {
+    FirestoreOptions options =
+        FirestoreOptions.newBuilder()
+            .setProjectId("new-project")
+            .setDatabaseId("(default)")
+            .build();
+    Firestore firestore = options.getService();
+
+    java.util.Map<String, Object> data = new java.util.HashMap<>();
+    data.put("title", "Test Book");
+
+    Pipeline pipeline =
+        firestore
+            .pipeline()
+            .literals(data)
+            .insert(
+                new com.google.cloud.firestore.pipeline.stages.Insert()
+                    .withCollection("books")
+                    .withDocumentId(constant("book1")));
+
+    com.google.firestore.v1.Pipeline protoPipeline = pipeline.toProto();
+    assertThat(protoPipeline.getStagesCount()).isEqualTo(2);
+
+    Stage insertStage = protoPipeline.getStages(1);
+    assertThat(insertStage.getName()).isEqualTo("insert");
+    assertThat(insertStage.getArgsCount()).isEqualTo(0);
+
+    java.util.Map<String, Value> optionsMap = insertStage.getOptionsMap();
+    assertThat(optionsMap.get("collection").getReferenceValue()).isEqualTo("/books");
+    assertThat(optionsMap.get("document_id").getStringValue()).isEqualTo("book1");
+  }
+
+  @Test
+  public void testUpsertStageProtoEncoding() {
+    FirestoreOptions options =
+        FirestoreOptions.newBuilder()
+            .setProjectId("new-project")
+            .setDatabaseId("(default)")
+            .build();
+    Firestore firestore = options.getService();
+
+    java.util.Map<String, Object> data = new java.util.HashMap<>();
+    data.put("title", "Upsert Book");
+    data.put("count", 1);
+
+    Pipeline pipeline =
+        firestore
+            .pipeline()
+            .literals(data)
+            .upsert(
+                new com.google.cloud.firestore.pipeline.stages.Upsert(
+                        com.google.cloud.firestore.pipeline.expressions.Expression.add(
+                                field("count"), constant(1))
+                            .as("count"))
+                    .withCollection("books")
+                    .withDocumentId(constant("book1")));
+
+    com.google.firestore.v1.Pipeline protoPipeline = pipeline.toProto();
+    assertThat(protoPipeline.getStagesCount()).isEqualTo(2);
+
+    Stage upsertStage = protoPipeline.getStages(1);
+    assertThat(upsertStage.getName()).isEqualTo("upsert");
+    assertThat(upsertStage.getArgsCount()).isEqualTo(1);
+    assertThat(upsertStage.getArgs(0).getMapValue().getFieldsMap()).containsKey("count");
+
+    java.util.Map<String, Value> optionsMap = upsertStage.getOptionsMap();
+    assertThat(optionsMap.get("collection").getReferenceValue()).isEqualTo("/books");
+    assertThat(optionsMap.get("document_id").getStringValue()).isEqualTo("book1");
+  }
 }
